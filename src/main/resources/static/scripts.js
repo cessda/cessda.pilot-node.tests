@@ -65,6 +65,11 @@ const STRICT_REPORT_TYPES = [
     { key: 'strictCatalogue', file: 'catalogue_services_report.json', label: 'Exchange Services', icon: '📚' },
 ];
 
+/** "1 error", "2 errors", "0 errors". */
+function plural(n, word) {
+    return `${n || 0} ${word}${n === 1 ? '' : 's'}`;
+}
+
 /** Text that came from a node (a URL, a response) must not be taken for markup. */
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g,
