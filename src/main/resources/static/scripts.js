@@ -36,7 +36,7 @@ async function fetchLenientReport(nodeName, file) {
 /** A strict report of a node, or null: a file in the node's folder that does not say it is strict is not one. */
 async function fetchStrictReport(nodeName, file) {
     const report = await tryFetchJSON(`/api/data/${encodeURIComponent(nodeName)}/${file}`);
-    return report && report.mode === 'strict' ? report : null;
+    return report?.mode === 'strict' ? report : null;
 }
 
 // Fetch all report files for one node, return an object keyed by
@@ -1096,7 +1096,7 @@ function renderArgoPanel(data) {
         if (!d) return null;
 
         // Extract the YYYY-MM-DD portion if it starts with an ISO date pattern
-        const dateOnlyMatch = String(d).match(/^(\d{4}-\d{2}-\d{2})/);
+        const dateOnlyMatch = /^(\d{4}-\d{2}-\d{2})/.exec(d);
         if (dateOnlyMatch) {
             const [year, month, day] = dateOnlyMatch[1].split('-').map(Number);
             const parsed = new Date(year, month - 1, day); // Parsed as local midnight (prevents UTC shift)
@@ -1104,7 +1104,7 @@ function renderArgoPanel(data) {
         }
 
         const parsed = new Date(d);
-        if (isNaN(parsed.valueOf())) return String(d);
+        if (Number.isNaN(parsed.valueOf())) return String(d);
         return parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
     }
 
@@ -1527,16 +1527,18 @@ async function runAllNodeChecks() {
 
     // Only Exchange Services has a strict mode on this page; the other three would run leniently, so in strict mode
     // they are not run, rather than quietly giving a lenient result.
-    const checks = runMode() === 'strict'
-        ? [runCatalogueCheck]
-        : [runCatalogueCheck, runServiceUptimeCheck, runCoreIntegrationsCheck, runOtherMetricsCheck];
+    const checks = (runMode() === 'strict'
+        ? [runCatalogueCheck()]
+        : [runCatalogueCheck(), runServiceUptimeCheck(), runCoreIntegrationsCheck(), runOtherMetricsCheck()])
+        .map(check => {
+            return check.catch(e => showToast('err', 'Run All Node Checks', 'Check failed: ' + e.message));
+        });
+
     if (runMode() === 'strict') {
         showToast('info', 'Run All Node Checks', 'Strict mode: only Exchange Services is run (the others have no strict mode).', 8000);
     }
 
-    for (const check of checks) {
-        try { await check(); } catch (e) { showToast('err', 'Run All Node Checks', 'Check failed: ' + e.message); }
-    }
+    await Promise.all(checks);
 
     showToast('ok', 'Run All Node Checks', `All checks finished for ${nodeName}`);
     if (btn) { btn.disabled = false; btn.textContent = 'Run all'; }
@@ -1693,8 +1695,16 @@ const ARGO_PROBE_LABELS = {
 };
 
 function argoBadgeClass(v) {
-    return v === 'OK' ? 'badge-ok' : v === 'WARNING' ? 'badge-warn'
-        : v === 'CRITICAL' ? 'badge-error' : 'badge-missing';
+    switch (v) {
+        case 'OK':
+            return 'badge-ok';
+        case 'WARNING':
+            return 'badge-warn';
+        case 'CRITICAL':
+            return 'badge-error';
+        default:
+            return 'badge-missing';
+    }
 }
 
 function argoUiLink(cs) {
