@@ -66,14 +66,10 @@ public class CheckAllScheduler {
 
     public CheckAllScheduler(
             @Value("${check.check-all.scheduled.enabled:false}") boolean enabled,
-            @Value("${check.check-all.scheduled.mode:lenient}") String mode,
+            @Value("${check.check-all.scheduled.mode:lenient}") CheckMode mode,
             CheckRunnerController checkRunnerController) {
         this.enabled = enabled;
-        try {
-            this.mode = CheckMode.parse(mode);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("check.check-all.scheduled.mode: " + e.getMessage(), e);
-        }
+        this.mode = mode;
         this.checkRunnerController = checkRunnerController;
     }
 

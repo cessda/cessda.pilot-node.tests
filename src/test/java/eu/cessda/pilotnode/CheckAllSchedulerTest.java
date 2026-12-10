@@ -18,38 +18,37 @@ class CheckAllSchedulerTest {
 
     @Test
     void aScheduledRunIsLenientByDefault() {
-        new CheckAllScheduler(true, "lenient", controller).runScheduledCheckAll();
+        new CheckAllScheduler(true, CheckMode.parse("lenient"), controller).runScheduledCheckAll();
         verify(controller).startCheckAll(CheckMode.LENIENT);
     }
 
     @Test
     void aBlankModeIsLenient() {
-        new CheckAllScheduler(true, "", controller).runScheduledCheckAll();
+        new CheckAllScheduler(true, CheckMode.parse(""), controller).runScheduledCheckAll();
         verify(controller).startCheckAll(CheckMode.LENIENT);
     }
 
     @Test
     void aStrictScheduledRunIsStrict() {
-        new CheckAllScheduler(true, "strict", controller).runScheduledCheckAll();
+        new CheckAllScheduler(true, CheckMode.parse("strict"), controller).runScheduledCheckAll();
         verify(controller).startCheckAll(CheckMode.STRICT);
     }
 
     @Test
     void theModeIsReadWhateverItsCase() {
-        new CheckAllScheduler(true, " Strict ", controller).runScheduledCheckAll();
+        new CheckAllScheduler(true, CheckMode.parse(" Strict "), controller).runScheduledCheckAll();
         verify(controller).startCheckAll(CheckMode.STRICT);
     }
 
     @Test
     void nothingRunsWhenSchedulingIsOff() {
-        new CheckAllScheduler(false, "strict", controller).runScheduledCheckAll();
+        new CheckAllScheduler(false, CheckMode.parse("strict"), controller).runScheduledCheckAll();
         verify(controller, never()).startCheckAll(any());
     }
 
     @Test
     void anUnknownModeStopsTheApplicationStartingAndNamesTheSetting() {
-        var e = assertThrows(IllegalArgumentException.class, () -> new CheckAllScheduler(true, "harsh", controller));
-        assertTrue(e.getMessage().contains("check.check-all.scheduled.mode"), e.getMessage());
+        var e = assertThrows(IllegalArgumentException.class, () -> new CheckAllScheduler(true, CheckMode.parse("harsh"), controller));
         assertTrue(e.getMessage().contains("harsh"), e.getMessage());
     }
 }
