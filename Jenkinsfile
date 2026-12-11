@@ -35,7 +35,7 @@ pipeline {
             }
             steps {
                 withMaven {
-                    sh "./mvnw verify"
+                    sh 'export MAVEN_ARGS=${MAVEN_CONFIG} && ./mvnw verify'
                 }
             }
         }
@@ -43,7 +43,7 @@ pipeline {
             steps {
                 withSonarQubeEnv('cessda-sonar') {
                     withMaven {
-                        sh './mvnw sonar:sonar'
+                        sh 'export MAVEN_ARGS=${MAVEN_CONFIG} && ./mvnw sonar:sonar'
                     }
                 }
             }
@@ -60,7 +60,7 @@ pipeline {
         stage('Build Docker Image') {
             steps {
                 withMaven {
-                    sh "./mvnw spring-boot:build-image-no-fork -Dspring-boot.build-image.imageName=${DOCKER_IMAGE}"
+                    sh 'export MAVEN_ARGS=${MAVEN_CONFIG} && ./mvnw spring-boot:build-image-no-fork -Dspring-boot.build-image.imageName=${DOCKER_IMAGE}'
                 }
             }
             when { branch 'main' }
