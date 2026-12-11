@@ -48,7 +48,7 @@ class CheckAllSchedulerTest {
 
     @Test
     void anUnknownModeStopsTheApplicationStartingAndNamesTheSetting() {
-        var e = assertThrows(IllegalArgumentException.class, () -> new CheckAllScheduler(true, CheckMode.parse("harsh"), controller));
+        var e = assertThrows(IllegalArgumentException.class, () ->  CheckMode.parse("harsh"));
         assertTrue(e.getMessage().contains("harsh"), e.getMessage());
     }
 }

@@ -6,9 +6,9 @@
 },
 {
   "name": "check.check-all.scheduled.mode",
-  "type": "java.lang.String",
+  "type": "eu.cessda.pilotnode.common.CheckMode",
   "description": "How the scheduled Check All checks the Nodes: lenient or strict. A strict run covers only Node Capabilities and Exchange Services and writes under the strict directory.",
-  "defaultValue": "lenient"
+  "defaultValue": "LENIENT"
 },
 {
   "name": "check.api-key-argo",
