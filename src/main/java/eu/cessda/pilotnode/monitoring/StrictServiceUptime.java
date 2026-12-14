@@ -33,8 +33,6 @@ import eu.cessda.pilotnode.common.ReportFiles;
 import eu.cessda.pilotnode.capabilities.CapabilitiesModel;
 import eu.cessda.pilotnode.common.CheckMode;
 import eu.cessda.pilotnode.common.Findings;
-import eu.cessda.pilotnode.common.CheckMode;
-import eu.cessda.pilotnode.common.ReportFiles;
 import static eu.cessda.pilotnode.monitoring.ArgoMetrics.*;
 
 /** The strict Service Monitoring check. */

@@ -28,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -59,24 +60,23 @@ public final class ArgoStatus {
     public enum StatusSeverity { CRITICAL, WARNING, UNKNOWN, MISSING, OK }
 
     /** The ARGO federation tenant's status of every endpoint, for today, as the API answered it. */
-    public record Feed(URI url, String start, String end, JsonNode root) { }
+    public record Feed(URI url, ZonedDateTime start, ZonedDateTime end, JsonNode root) { }
 
     public static Feed fetchFeed(HttpClient httpClient, ObjectMapper mapper, Source source)
             throws IOException, InterruptedException {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        String start = today + "T00:00:00Z";
-        String end   = today + "T23:59:59Z";
+        ZonedDateTime start = today.atStartOfDay(ZoneOffset.UTC);
+        ZonedDateTime end   = today.atTime(23, 59, 59).atZone(ZoneOffset.UTC);
         URI url = URI.create(source.apiBase() + "/v1/public/tenants/"
                 + URLEncoder.encode(source.tenant(), StandardCharsets.UTF_8)
                 + "/status/Default/endpoints?start-time="
-                + URLEncoder.encode(start, StandardCharsets.UTF_8)
-                + "&end-time=" + URLEncoder.encode(end, StandardCharsets.UTF_8));
+                + URLEncoder.encode(start.toString(), StandardCharsets.UTF_8)
+                + "&end-time=" + URLEncoder.encode(end.toString(), StandardCharsets.UTF_8));
 
-        JsonNode root;
         try (InputStream in = fetchData(httpClient, url)) {
-            root = mapper.readTree(in);
+            JsonNode root = mapper.readTree(in);
+            return new Feed(url, start, end, root);
         }
-        return new Feed(url, start, end, root);
     }
 
     /** A node's endpoints as the report lists them, and how many are OK now. */
@@ -116,7 +116,7 @@ public final class ArgoStatus {
                     // Best effort: explains *why* the endpoint isn't OK.
                     try {
                         ArrayNode probes = fetchProbes(httpClient, mapper, source,
-                                group.path("name").asText(), endpoint.path("name").asText(), feed.start(), feed.end());
+                                group.path("name").asText(), endpoint.path("name").asText(), feed.start().toString(), feed.end().toString());
                         if (!probes.isEmpty()) {
                             entry.set("probes", probes);
                         }
@@ -143,8 +143,8 @@ public final class ArgoStatus {
         report.put("tenant", source.tenant());
         report.put("argo_ui_url", source.uiBase() + "/public/tenants/" + pathSegment(source.tenant())
                 + "/dashboard/groups/" + pathSegment(group.path("name").asText(nodeName)) + "?report=Default");
-        report.put("period_start", feed.start());
-        report.put("period_end", feed.end());
+        report.put("period_start", feed.start().toString());
+        report.put("period_end", feed.end().toString());
         report.put("total_endpoints", collected.endpoints().size());
         report.put("ok_endpoints", collected.okCount());
         report.set("endpoints", collected.endpoints());
