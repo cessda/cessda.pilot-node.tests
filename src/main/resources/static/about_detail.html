@@ -168,7 +168,11 @@
 <p>Each metric renders as its own card, in numerical order:</p>
 <ul>
     <li><strong>Metric 4</strong> — this node&#39;s own resources appear in its own Front
-        Office.
+        Office. If the Front Office&#39;s federated search does not find them, the
+        services listed by the node&#39;s Resource Catalogue are looked for, by name,
+        in the Front Office&#39;s own catalogue (run the Resource Catalogue check
+        first). Other nodes&#39; Front Offices are only searched through the
+        federated search.
     </li>
     <li><strong>Metric 5</strong> — an Exchange service from another networked Pilot
         Node is visible in this node&#39;s Front Office. Shown as a visible
