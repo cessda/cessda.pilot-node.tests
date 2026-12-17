@@ -17,42 +17,30 @@
 
 package eu.cessda.pilotnode;
 
-import eu.cessda.pilotnode.federatedsearch.lenient.CheckOtherMetrics;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.cessda.pilotnode.capabilities.CheckNodeCapabilities;
-import eu.cessda.pilotnode.core.lenient.CheckCoreIntegrations;
-import eu.cessda.pilotnode.core.StrictCoreIntegrations;
+import eu.cessda.pilotnode.catalogue.StrictCatalogueServices;
+import eu.cessda.pilotnode.catalogue.lenient.CatalogueSelector;
+import eu.cessda.pilotnode.catalogue.lenient.CheckCatalogueServices;
+import eu.cessda.pilotnode.common.CheckMode;
 import eu.cessda.pilotnode.core.ArgoStatus;
+import eu.cessda.pilotnode.core.StrictCoreIntegrations;
+import eu.cessda.pilotnode.core.lenient.CheckCoreIntegrations;
+import eu.cessda.pilotnode.federatedsearch.lenient.CheckOtherMetrics;
+import eu.cessda.pilotnode.monitoring.StrictServiceUptime;
+import eu.cessda.pilotnode.monitoring.lenient.CheckServiceUptime;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
-
-import eu.cessda.pilotnode.catalogue.StrictCatalogueServices;
-import eu.cessda.pilotnode.catalogue.lenient.CatalogueSelector;
-import eu.cessda.pilotnode.catalogue.lenient.CheckCatalogueServices;
-import eu.cessda.pilotnode.monitoring.StrictServiceUptime;
-import eu.cessda.pilotnode.monitoring.lenient.CheckServiceUptime;
-import eu.cessda.pilotnode.common.CheckMode;
 
 /**
  * REST controller that triggers the three data-collection checks
@@ -437,15 +425,13 @@ public class CheckRunnerController {
         if (rec == null) {
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok(rec);
+        return ResponseEntity.ok().body(rec);
     }
 
     /** Returns the status of all recent jobs (most-recent last). */
     @GetMapping("/status")
-    public List<JobRecord> getAllStatuses() {
-        List<JobRecord> list = new ArrayList<>(jobs.values());
-        list.sort(null);
-        return list;
+    public Set<JobRecord> getAllStatuses() {
+        return new TreeSet<>(jobs.values());
     }
 
     // ── Exception handlers ────────────────────────────────────────────────────

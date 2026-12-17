@@ -22,8 +22,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.PathResource;
 import org.springframework.http.CacheControl;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.mvc.WebContentInterceptor;
 
 /**
  * Ensures static resources are served correctly alongside the /api/data REST
@@ -54,5 +56,16 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addResourceHandler("/api/data/**")
                 .addResourceLocations(new PathResource(dataDir), new ClassPathResource("dashboard/data/"))
                 .setCacheControl(CacheControl.noCache());
+    }
+
+    /**
+     * Stops the responses of the check runner, such as the status of a job, from being reused from a cache: a browser or
+     * proxy must never show the status a job had earlier.
+     */
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        WebContentInterceptor noStore = new WebContentInterceptor();
+        noStore.addCacheMapping(CacheControl.noStore(), "/api/run/**");
+        registry.addInterceptor(noStore);
     }
 }
