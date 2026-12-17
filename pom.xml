@@ -81,6 +81,25 @@
                 <artifactId>maven-resources-plugin</artifactId>
                 <version>3.5.0</version>
             </plugin>
+            <!-- Writes target/site/jacoco/jacoco.xml during `mvn verify`, which `mvn sonar:sonar` reads as the coverage of the tests -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.15</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- Lets Jenkins run `mvn sonar:sonar`: without this Maven cannot resolve the `sonar` prefix -->
             <plugin>
                 <groupId>org.sonarsource.scanner.maven</groupId>
