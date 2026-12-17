@@ -384,8 +384,8 @@ public class CheckRunnerController {
     }
 
     /**
-     * Starts Check All in the given mode. In strict mode only Node Capabilities and Exchange Services run; the other
-     * checks have no strict mode.
+     * Starts Check All in the given mode. In strict mode every check except Federated Search runs (Federated Search has no
+     * strict mode and is left alone).
      *
      * @throws IllegalStateException if {@code check.api-key-node} is unset
      */

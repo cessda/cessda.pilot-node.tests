@@ -40,7 +40,7 @@ import eu.cessda.pilotnode.common.CheckMode;
  * </pre>
  *
  * <p>{@code mode} chooses how the scheduled run checks the Nodes: {@code lenient} (the default) as always, or
- * {@code strict}, which runs only the checks that have a strict mode (Node Capabilities and Exchange Services),
+ * {@code strict}, which runs only the checks that have a strict mode (all except Federated Search),
  * writes to each node's own folder and never touches the lenient results (in its {@code lenient} folder). See {@code STRICT_MODE.md}.
  * An unknown value stops the application from starting.</p>
  *

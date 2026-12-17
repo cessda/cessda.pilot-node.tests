@@ -7,7 +7,7 @@
 {
   "name": "check.check-all.scheduled.mode",
   "type": "eu.cessda.pilotnode.common.CheckMode",
-  "description": "How the scheduled Check All checks the Nodes: lenient or strict. A strict run covers only Node Capabilities and Exchange Services and writes under the strict directory.",
+  "description": "How the scheduled Check All checks the Nodes: lenient or strict. A strict run covers every check except Federated Search, which has no strict mode, and writes to each node's own folder.",
   "defaultValue": "LENIENT"
 },
 {
