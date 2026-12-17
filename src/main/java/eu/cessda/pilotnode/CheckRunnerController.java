@@ -40,10 +40,7 @@ import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -429,15 +426,14 @@ public class CheckRunnerController {
         if (rec == null) {
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noCache()).body(rec);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(rec);
     }
 
     /** Returns the status of all recent jobs (most-recent last). */
     @GetMapping("/status")
-    public ResponseEntity<List<JobRecord>> getAllStatuses() {
-        List<JobRecord> list = new ArrayList<>(jobs.values());
-        list.sort(null);
-        return ResponseEntity.ok().cacheControl(CacheControl.noCache()).body(list);
+    public ResponseEntity<Set<JobRecord>> getAllStatuses() {
+        TreeSet<JobRecord> list = new TreeSet<>(jobs.values());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(list);
     }
 
     // ── Exception handlers ────────────────────────────────────────────────────
