@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -29,5 +30,15 @@ class PilotNodeDashboardApplicationTests {
     @Test
     void dataApiBlocksPathTraversal() throws Exception {
         mockMvc.perform(get("/api/data/../../etc/passwd")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void jobStatusIsNeverCached() throws Exception {
+        mockMvc.perform(get("/api/run/status"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"));
+        mockMvc.perform(get("/api/run/unknown-job/status"))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"));
     }
 }
