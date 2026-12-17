@@ -417,7 +417,7 @@ function renderNodeCard(node, reports) {
 
     return `
   <a class="node-card ${statusClass === 'ok' ? '' : statusClass}"
-     href="node.html?v=2.1.0#${encodeURIComponent(node.node_name)}">
+     href="node.html#${encodeURIComponent(node.node_name)}">
     <div class="node-header">
       <div>
         <div class="node-name">${node.node_name}</div>
@@ -509,7 +509,7 @@ function renderStrictNodeCard(node, reports) {
 
     return `
   <a class="node-card ${statusClass === 'ok' ? '' : statusClass}"
-     href="node.html?v=2.1.0#${encodeURIComponent(node.node_name)}">
+     href="node.html#${encodeURIComponent(node.node_name)}">
     <div class="node-header">
       <div>
         <div class="node-name">${escapeHtml(node.node_name)}</div>
@@ -1483,7 +1483,7 @@ function refreshSwitcher() {
         const name  = n.node_name || n.name || '';
         const isCur = name === current;
         return `<a class="ns-item${isCur ? ' current' : ''}" role="menuitem"
-               href="node.html?v=2.1.0#${encodeURIComponent(name)}"
+               href="node.html#${encodeURIComponent(name)}"
                onclick="document.getElementById('node-switcher').setAttribute('aria-expanded','false')">
               <span class="ns-dot green"></span>
               ${name}
