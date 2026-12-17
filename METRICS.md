@@ -32,7 +32,11 @@ already be up to date). See the check's own Javadoc, or
 Search Report section, for what each of the six metrics specifically
 checks; in short:
 
-- Metric 4 — the node's own resources appear in its own Front Office.
+- Metric 4 — the node's own resources appear in its own Front Office. If
+  the federated search (`/federation/services`) does not find them, the
+  services of the node's Resource Catalogue are looked for, by name, in the
+  Front Office's own catalogue (`/services`), so run the Resource Catalogue
+  check first.
 - Metric 5 — a peer node's Exchange service is visible in this node's
   Front Office.
 - Metric 6 — this node's Exchange service is visible from the Sandbox

@@ -32,19 +32,26 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
 
-import eu.cessda.pilotnode.common.ReportFiles;
 import eu.cessda.pilotnode.common.CheckMode;
+import eu.cessda.pilotnode.common.ReportFiles;
 
 /**
  * Front Office Cross-Visibility Checker.
@@ -53,7 +60,9 @@ import eu.cessda.pilotnode.common.CheckMode;
  * Office (Discovery Hub) surfacing services filtered by Node PID:</p>
  *
  * <ul>
- *   <li>Metric 4  — this Node's own resources appear in its own Front Office</li>
+ *   <li>Metric 4  — this Node's own resources appear in its own Front Office
+ *       (in the federated search or, failing that, in the Front Office's own
+ *       catalogue)</li>
  *   <li>Metric 5  — a peer Node's Exchange service is visible in this Node's
  *       Front Office</li>
  *   <li>Metric 6  — this Node's Exchange service is visible from the
@@ -124,6 +133,9 @@ public class CheckOtherMetrics {
      * change only needs to be made in one place.
      */
     static final String FEDERATION_PATH_SEGMENT = "/federation";
+
+    /** Upper limit on the pages of a Front Office's own catalogue listing that are read. */
+    private static final int MAX_LISTING_PAGES = 50;
 
     /**
      * Base URL of the Sandbox's public Discovery Hub search application,
@@ -279,7 +291,9 @@ public class CheckOtherMetrics {
             metric4 = MetricResult.notReported();
             printLine(4, "Own resources in own Front Office", metric4);
         } else {
-            metric4 = queryFrontOffice(httpClient, ownFrontOffice, ownPid);
+            metric4 = withLocalCatalogue(httpClient, ownFrontOffice,
+                    readCatalogueServiceNames(dashboardDir, nodeName, mapper),
+                    queryFrontOffice(httpClient, ownFrontOffice, ownPid));
             printLine(4, "Own resources in own Front Office", metric4);
         }
         ObjectNode metric4Entry = buildMetricEntry(mapper, 4,
@@ -456,6 +470,108 @@ public class CheckOtherMetrics {
         log.log(Level.WARNING, "No ''{0}'' capability reported for {1}",
                 new Object[]{FRONT_OFFICE_CAPABILITY_TYPE, nodeName});
         return null;
+    }
+
+    /**
+     * The names of {@code nodeName}'s services, as listed by its Resource Catalogue in the last
+     * {@code catalogue_services_report.json}; empty if there is no such report.
+     */
+    private static Set<String> readCatalogueServiceNames(Path dashboardDir, String nodeName, ObjectMapper mapper) {
+        Set<String> names = new LinkedHashSet<>();
+        ReportFiles.read(dashboardDir, CheckMode.LENIENT, nodeName, "catalogue_services_report.json", mapper)
+                .ifPresent(report -> {
+                    for (JsonNode service : report.path("services")) {
+                        String name = normaliseName(service.path("name").asText());
+                        if (!name.isEmpty()) {
+                            names.add(name);
+                        }
+                    }
+                });
+        return names;
+    }
+
+    private static String normaliseName(String name) {
+        return name.replaceAll("\\s+", " ").strip().toLowerCase(Locale.ROOT);
+    }
+
+    // ── Own catalogue listing (Metrics 4 and 10) ─────────────────────────
+
+    /**
+     * A Node's own services can be listed in its Front Office ({@code {base}/services}) without being
+     * in the federated index that {@code {base}/federation/services} searches. That is enough to be
+     * visible in its own Front Office, so when the federated search does not find them, look for the
+     * services of the Node's Resource Catalogue, by name, in that listing. Only a match counts:
+     * otherwise the federated result stands, with a note.
+     *
+     * <p>Not for other Nodes' Front Offices: those can only show this Node's services through the
+     * federated index.</p>
+     */
+    static MetricResult withLocalCatalogue(HttpClient httpClient, URI frontOfficeBase,
+                                           Set<String> serviceNames, MetricResult federated) {
+        if (federated.visible()) {
+            return federated;
+        }
+        if (serviceNames.isEmpty()) {
+            return federated.withNote(appendNote(federated, "the Front Office's own catalogue was not checked, "
+                    + "as there is no list of the Node's services (run the Resource Catalogue check first)"));
+        }
+        String base = frontOfficeBase.toString();
+        if (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        URI listingUrl = URI.create(base + "/services");
+
+        Set<String> wanted = serviceNames.stream().map(CheckOtherMetrics::normaliseName)
+                .collect(Collectors.toSet());
+        Set<String> found = new HashSet<>();
+        Set<String> seen = new HashSet<>();
+        try {
+            for (int page = 1; page <= MAX_LISTING_PAGES && found.size() < wanted.size(); page++) {
+                HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder()
+                        .uri(URI.create(listingUrl + "?page=" + page))
+                        .header("accept", "text/html").GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() != 200) {
+                    if (page == 1) {
+                        return federated.withNote(appendNote(federated,
+                                "the Front Office's own catalogue returned HTTP " + response.statusCode()));
+                    }
+                    break;
+                }
+                boolean anyNew = false;
+                for (Element link : Jsoup.parse(response.body()).select("a[data-e2e=service-name]")) {
+                    anyNew |= seen.add(link.attr("href"));
+                    String name = normaliseName(link.text());
+                    if (wanted.contains(name)) {
+                        found.add(name);
+                    }
+                }
+                if (!anyNew) {
+                    break;  // past the last page
+                }
+            }
+        } catch (IOException e) {
+            return federated.withNote(appendNote(federated,
+                    "the Front Office's own catalogue could not be read: " + e.getMessage()));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return federated.withNote(appendNote(federated, "reading the Front Office's own catalogue was interrupted"));
+        }
+
+        if (found.isEmpty()) {
+            return federated.withNote(appendNote(federated,
+                    "the Front Office's own catalogue lists none of its services either"));
+        }
+        String why = "Error".equals(federated.status())
+                ? "failed (" + federated.error() + ")"
+                : "found none of its services";
+        return new MetricResult(listingUrl, 200, found.size(), true, "Available", null,
+                "the federated search " + why + "; " + found.size() + " of " + wanted.size()
+                        + " services in its Resource Catalogue are listed in the Front Office's own catalogue");
+    }
+
+    private static String appendNote(MetricResult result, String note) {
+        return result.note() == null ? note : result.note() + "; " + note;
     }
 
     // ── Front Office query ───────────────────────────────────────────────
