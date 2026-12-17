@@ -30,7 +30,6 @@ import eu.cessda.pilotnode.federatedsearch.lenient.CheckOtherMetrics;
 import eu.cessda.pilotnode.monitoring.StrictServiceUptime;
 import eu.cessda.pilotnode.monitoring.lenient.CheckServiceUptime;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -426,14 +425,13 @@ public class CheckRunnerController {
         if (rec == null) {
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(rec);
+        return ResponseEntity.ok().body(rec);
     }
 
     /** Returns the status of all recent jobs (most-recent last). */
     @GetMapping("/status")
-    public ResponseEntity<Set<JobRecord>> getAllStatuses() {
-        TreeSet<JobRecord> list = new TreeSet<>(jobs.values());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(list);
+    public Set<JobRecord> getAllStatuses() {
+        return new TreeSet<>(jobs.values());
     }
 
     // ── Exception handlers ────────────────────────────────────────────────────
