@@ -1,5 +1,8 @@
 package eu.cessda.pilotnode.federatedsearch.lenient;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -122,5 +125,37 @@ class FrontOfficeLocalCatalogueTest {
 
         assertSame(federated, CheckOtherMetrics.withLocalCatalogue(http, frontOffice, SERVICES, federated));
         assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void aLaterPageThatFailsEndsTheListingWithWhatWasFound() {
+        pages.put("page=1", listing("CESSDA Data Catalogue"));
+
+        var result = CheckOtherMetrics.withLocalCatalogue(http, frontOffice, SERVICES, notInFederation());
+
+        assertTrue(result.visible());
+        assertEquals(1, result.resultCount());
+        assertEquals(List.of("page=1", "page=2"), requests);
+    }
+
+    @Test
+    void aFrontOfficeThatCannotBeReachedIsNoted() {
+        server.stop(0);
+
+        var result = CheckOtherMetrics.withLocalCatalogue(http, frontOffice, SERVICES, notInFederation());
+
+        assertFalse(result.visible());
+        assertTrue(result.note().contains("could not be read"), result.note());
+    }
+
+    @Test
+    void anInterruptedReadIsNotedAndKeepsTheThreadInterrupted() throws Exception {
+        HttpClient interrupted = mock(HttpClient.class);
+        when(interrupted.send(any(), any())).thenThrow(new InterruptedException());
+
+        var result = CheckOtherMetrics.withLocalCatalogue(interrupted, frontOffice, SERVICES, notInFederation());
+
+        assertTrue(Thread.interrupted(), "the interrupt flag is restored (and cleared here)");
+        assertTrue(result.note().contains("interrupted"), result.note());
     }
 }
