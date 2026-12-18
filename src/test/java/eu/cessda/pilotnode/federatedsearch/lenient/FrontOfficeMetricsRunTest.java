@@ -42,7 +42,7 @@ class FrontOfficeMetricsRunTest {
         write("N/lenient/catalogue_services_report.json", """
                 {"services": [{"name": "Data Catalogue"}, {"name": ""}]}""");
 
-        CheckOtherMetrics.run(dashboard, "N", client(), MAPPER);
+        CheckOtherMetrics.run(dashboard, "N", client(500, 0), MAPPER);
 
         JsonNode report = MAPPER.readTree(dashboard.resolve("N/lenient/front_office_metrics_report.json").toFile());
         JsonNode metric4 = metric(report, 4);
@@ -52,6 +52,21 @@ class FrontOfficeMetricsRunTest {
         assertEquals("Available", metric(report, 6).path("status").asText());
         assertEquals("Error", metric(report, 9).path("status").asText());
         assertEquals("Not visible", metric(report, 5).path("peer_results").get(0).path("status").asText());
+    }
+
+    @Test
+    void metric9IsAvailableWhenACollectionHasAMatchAndNotVisibleWhenNoneHas() throws Exception {
+        write("node_registry_summary.json", """
+                {"nodes": [{"node_name": "N", "node_pid": "21.T15999/N"}]}""");
+
+        assertEquals("Available", metric9StatusWith(3));
+        assertEquals("Not visible", metric9StatusWith(0));
+    }
+
+    private String metric9StatusWith(int found) throws Exception {
+        CheckOtherMetrics.run(dashboard, "N", client(200, found), MAPPER);
+        return metric(MAPPER.readTree(dashboard.resolve("N/lenient/front_office_metrics_report.json").toFile()), 9)
+                .path("status").asText();
     }
 
     private void write(String file, String json) throws IOException {
@@ -71,10 +86,11 @@ class FrontOfficeMetricsRunTest {
 
     /**
      * The node's own Front Office cannot filter by the node's PID but lists a service; the Sandbox finds
-     * one result; the Discovery Hub fails for publications and finds nothing otherwise.
+     * one result; the Discovery Hub answers for publications with {@code publicationStatus}, and every collection
+     * that answers has {@code found} matches.
      */
     @SuppressWarnings("unchecked")
-    private static HttpClient client() throws Exception {
+    private static HttpClient client(int publicationStatus, int found) throws Exception {
         HttpClient client = mock(HttpClient.class);
         when(client.send(any(), any())).thenAnswer(call -> {
             HttpRequest request = call.getArgument(0);
@@ -88,10 +104,9 @@ class FrontOfficeMetricsRunTest {
                 status = 500;
             } else if (url.startsWith("https://sandbox.test/")) {
                 json = "{\"total\": 1}";
-            } else if (url.contains("collection=publication")) {
-                status = 500;
             } else if (url.contains("collection=")) {
-                json = "{\"numFound\": 0}";
+                status = url.contains("collection=publication") ? publicationStatus : 200;
+                json = "{\"numFound\": " + found + "}";
             }
             return response(status, new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
         });
