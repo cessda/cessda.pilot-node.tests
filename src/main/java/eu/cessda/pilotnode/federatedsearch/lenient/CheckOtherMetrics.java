@@ -134,6 +134,10 @@ public class CheckOtherMetrics {
      */
     static final String FEDERATION_PATH_SEGMENT = "/federation";
 
+    private static final String STATUS_ERROR = "Error";
+    private static final String STATUS_AVAILABLE = "Available";
+    private static final String HEADER_ACCEPT = "accept";
+
     /** Upper limit on the pages of a Front Office's own catalogue listing that are read. */
     private static final int MAX_LISTING_PAGES = 50;
 
@@ -523,51 +527,80 @@ public class CheckOtherMetrics {
 
         Set<String> wanted = serviceNames.stream().map(CheckOtherMetrics::normaliseName)
                 .collect(Collectors.toSet());
-        Set<String> found = new HashSet<>();
-        Set<String> seen = new HashSet<>();
-        try {
-            for (int page = 1; page <= MAX_LISTING_PAGES && found.size() < wanted.size(); page++) {
-                HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder()
-                        .uri(URI.create(listingUrl + "?page=" + page))
-                        .header("accept", "text/html").GET().build(),
-                        HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() != 200) {
-                    if (page == 1) {
-                        return federated.withNote(appendNote(federated,
-                                "the Front Office's own catalogue returned HTTP " + response.statusCode()));
-                    }
-                    break;
-                }
-                boolean anyNew = false;
-                for (Element link : Jsoup.parse(response.body()).select("a[data-e2e=service-name]")) {
-                    anyNew |= seen.add(link.attr("href"));
-                    String name = normaliseName(link.text());
-                    if (wanted.contains(name)) {
-                        found.add(name);
-                    }
-                }
-                if (!anyNew) {
-                    break;  // past the last page
-                }
-            }
-        } catch (IOException e) {
-            return federated.withNote(appendNote(federated,
-                    "the Front Office's own catalogue could not be read: " + e.getMessage()));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return federated.withNote(appendNote(federated, "reading the Front Office's own catalogue was interrupted"));
+        ListingScan scan = scanListing(httpClient, listingUrl, wanted);
+        if (scan.problem() != null) {
+            return federated.withNote(appendNote(federated, scan.problem()));
         }
-
+        Set<String> found = scan.found();
         if (found.isEmpty()) {
             return federated.withNote(appendNote(federated,
                     "the Front Office's own catalogue lists none of its services either"));
         }
-        String why = "Error".equals(federated.status())
+        String why = STATUS_ERROR.equals(federated.status())
                 ? "failed (" + federated.error() + ")"
                 : "found none of its services";
-        return new MetricResult(listingUrl, 200, found.size(), true, "Available", null,
+        return new MetricResult(listingUrl, 200, found.size(), true, STATUS_AVAILABLE, null,
                 "the federated search " + why + "; " + found.size() + " of " + wanted.size()
                         + " services in its Resource Catalogue are listed in the Front Office's own catalogue");
+    }
+
+    /**
+     * What reading a Front Office's own catalogue listing found.
+     *
+     * @param found   the wanted services (normalised names) that the listing shows
+     * @param problem why the listing could not be read, or {@code null} if it could
+     */
+    private record ListingScan(Set<String> found, String problem) {
+    }
+
+    /**
+     * Reads the pages of the listing until every wanted service is found, a page has nothing new (the
+     * last page was passed), a later page does not answer with HTTP 200, or {@link #MAX_LISTING_PAGES}
+     * pages have been read. A first page that does not answer with HTTP 200 is a problem.
+     */
+    private static ListingScan scanListing(HttpClient httpClient, URI listingUrl, Set<String> wanted) {
+        Set<String> found = new HashSet<>();
+        Set<String> seen = new HashSet<>();
+        try {
+            boolean morePages = true;
+            for (int page = 1; morePages && page <= MAX_LISTING_PAGES && found.size() < wanted.size(); page++) {
+                HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder()
+                        .uri(URI.create(listingUrl + "?page=" + page))
+                        .header(HEADER_ACCEPT, "text/html").GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() == 200) {
+                    morePages = collectListedServices(response.body(), wanted, seen, found);
+                } else if (page == 1) {
+                    return new ListingScan(found, "the Front Office's own catalogue returned HTTP " + response.statusCode());
+                } else {
+                    morePages = false;
+                }
+            }
+        } catch (IOException e) {
+            return new ListingScan(found, "the Front Office's own catalogue could not be read: " + e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new ListingScan(found, "reading the Front Office's own catalogue was interrupted");
+        }
+        return new ListingScan(found, null);
+    }
+
+    /**
+     * Adds the wanted services that a page of the listing shows to {@code found}.
+     *
+     * @param seen the links of the pages read so far, updated
+     * @return whether the page had a link that an earlier page did not (otherwise it is past the last page)
+     */
+    private static boolean collectListedServices(String html, Set<String> wanted, Set<String> seen, Set<String> found) {
+        boolean anyNew = false;
+        for (Element link : Jsoup.parse(html).select("a[data-e2e=service-name]")) {
+            anyNew |= seen.add(link.attr("href"));
+            String name = normaliseName(link.text());
+            if (wanted.contains(name)) {
+                found.add(name);
+            }
+        }
+        return anyNew;
     }
 
     private static String appendNote(MetricResult result, String note) {
@@ -680,7 +713,7 @@ public class CheckOtherMetrics {
      * about the filter, so they are not retried another way.
      */
     private static boolean isBackendFailure(MetricResult result) {
-        return "Error".equals(result.status()) && result.httpCode() != null
+        return STATUS_ERROR.equals(result.status()) && result.httpCode() != null
                 && (result.httpCode() == 200 || result.httpCode() >= 500);
     }
 
@@ -703,7 +736,7 @@ public class CheckOtherMetrics {
 
         try {
             HttpResponse<InputStream> response = httpClient.send(HttpRequest.newBuilder()
-                    .uri(searchUrl).header("accept", "application/json").GET().build(),
+                    .uri(searchUrl).header(HEADER_ACCEPT, "application/json").GET().build(),
                     HttpResponse.BodyHandlers.ofInputStream());
             JsonNode root;
             try (InputStream body = response.body()) {
@@ -720,7 +753,7 @@ public class CheckOtherMetrics {
                 }
             }
             if (matches > 0) {
-                return new MetricResult(searchUrl, response.statusCode(), matches, true, "Available", null,
+                return new MetricResult(searchUrl, response.statusCode(), matches, true, STATUS_AVAILABLE, null,
                         why + "; found " + matches + " service(s) of " + nodeName + " with a keyword search instead");
             }
             return filtered.withNote(why + "; a keyword search for '" + nodeName + "' found none of its services");
@@ -774,7 +807,7 @@ public class CheckOtherMetrics {
 
             MetricResult result = executeDiscoveryHubSearch(httpClient, queryUrl);
             lastHttpCode = result.httpCode();
-            if ("Error".equals(result.status())) {
+            if (STATUS_ERROR.equals(result.status())) {
                 error = result.error();
             }
             totalCount += Math.max(result.resultCount(), 0);
@@ -796,7 +829,7 @@ public class CheckOtherMetrics {
             collectionResultsOut.add(collectionEntry);
         }
 
-        String status = anyVisible ? "Available" : (error != null ? "Error" : "Not visible");
+        String status = anyVisible ? STATUS_AVAILABLE : (error != null ? STATUS_ERROR : "Not visible");
         return new MetricResult(firstQueryUrl, lastHttpCode, totalCount, anyVisible, status, error);
     }
 
@@ -811,7 +844,7 @@ public class CheckOtherMetrics {
     private static MetricResult executeDiscoveryHubSearch(HttpClient httpClient, URI queryUrl) {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(queryUrl)
-                .header("accept", "application/json")
+                .header(HEADER_ACCEPT, "application/json")
                 .header("content-type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{}"))
                 .build();
@@ -840,7 +873,7 @@ public class CheckOtherMetrics {
             boolean visible = resultCount > 0;
 
             return new MetricResult(queryUrl, httpCode, resultCount, visible,
-                    visible ? "Available" : "Not visible", null);
+                    visible ? STATUS_AVAILABLE : "Not visible", null);
 
         } catch (IOException e) {
             return MetricResult.error(queryUrl, null, e.getMessage());
@@ -870,7 +903,7 @@ public class CheckOtherMetrics {
     private static MetricResult executeVisibilityQuery(HttpClient httpClient, URI queryUrl) {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(queryUrl)
-                .header("accept", "application/json")
+                .header(HEADER_ACCEPT, "application/json")
                 .GET()
                 .build();
 
@@ -901,7 +934,7 @@ public class CheckOtherMetrics {
             boolean visible = resultCount > 0;
 
             return new MetricResult(queryUrl, httpCode, resultCount, visible,
-                    visible ? "Available" : "Not visible", null);
+                    visible ? STATUS_AVAILABLE : "Not visible", null);
 
         } catch (IOException e) {
             return MetricResult.error(queryUrl, null, e.getMessage());
@@ -977,7 +1010,7 @@ public class CheckOtherMetrics {
         // visible, or the capability isn't reported for this Node).
         // RED: the check itself failed (bad HTTP status, network error).
         String colour = result.visible() ? GREEN
-                : "Error".equals(result.status()) ? RED
+                : STATUS_ERROR.equals(result.status()) ? RED
                 : YELLOW;
         System.out.printf("  Metric %-3d %-45s %s%s%s%s%n",
                 metric, label, colour, result.status(), result.visible() && result.note() != null
@@ -1005,7 +1038,7 @@ public class CheckOtherMetrics {
         }
 
         static MetricResult error(URI queryUrl, Integer httpCode, String error) {
-            return new MetricResult(queryUrl, httpCode, 0, false, "Error", error);
+            return new MetricResult(queryUrl, httpCode, 0, false, STATUS_ERROR, error);
         }
     }
 }
