@@ -137,6 +137,8 @@ public class CheckOtherMetrics {
     private static final String STATUS_ERROR = "Error";
     private static final String STATUS_AVAILABLE = "Available";
     private static final String HEADER_ACCEPT = "accept";
+    private static final String STATUS_NOT_VISIBLE = "Not visible";
+    private static final String MEDIA_TYPE_JSON = "application/json";
 
     /** Upper limit on the pages of a Front Office's own catalogue listing that are read. */
     private static final int MAX_LISTING_PAGES = 50;
@@ -736,7 +738,7 @@ public class CheckOtherMetrics {
 
         try {
             HttpResponse<InputStream> response = httpClient.send(HttpRequest.newBuilder()
-                    .uri(searchUrl).header(HEADER_ACCEPT, "application/json").GET().build(),
+                    .uri(searchUrl).header(HEADER_ACCEPT, MEDIA_TYPE_JSON).GET().build(),
                     HttpResponse.BodyHandlers.ofInputStream());
             JsonNode root;
             try (InputStream body = response.body()) {
@@ -829,8 +831,16 @@ public class CheckOtherMetrics {
             collectionResultsOut.add(collectionEntry);
         }
 
-        String status = anyVisible ? STATUS_AVAILABLE : (error != null ? STATUS_ERROR : "Not visible");
-        return new MetricResult(firstQueryUrl, lastHttpCode, totalCount, anyVisible, status, error);
+        return new MetricResult(firstQueryUrl, lastHttpCode, totalCount, anyVisible,
+                aggregateStatus(anyVisible, error), error);
+    }
+
+    /** The status over several queries: any match wins; otherwise a failed query makes it an error. */
+    private static String aggregateStatus(boolean anyVisible, String error) {
+        if (anyVisible) {
+            return STATUS_AVAILABLE;
+        }
+        return error == null ? STATUS_NOT_VISIBLE : STATUS_ERROR;
     }
 
     /**
@@ -844,8 +854,8 @@ public class CheckOtherMetrics {
     private static MetricResult executeDiscoveryHubSearch(HttpClient httpClient, URI queryUrl) {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(queryUrl)
-                .header(HEADER_ACCEPT, "application/json")
-                .header("content-type", "application/json")
+                .header(HEADER_ACCEPT, MEDIA_TYPE_JSON)
+                .header("content-type", MEDIA_TYPE_JSON)
                 .POST(HttpRequest.BodyPublishers.ofString("{}"))
                 .build();
 
@@ -873,7 +883,7 @@ public class CheckOtherMetrics {
             boolean visible = resultCount > 0;
 
             return new MetricResult(queryUrl, httpCode, resultCount, visible,
-                    visible ? STATUS_AVAILABLE : "Not visible", null);
+                    visible ? STATUS_AVAILABLE : STATUS_NOT_VISIBLE, null);
 
         } catch (IOException e) {
             return MetricResult.error(queryUrl, null, e.getMessage());
@@ -903,7 +913,7 @@ public class CheckOtherMetrics {
     private static MetricResult executeVisibilityQuery(HttpClient httpClient, URI queryUrl) {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(queryUrl)
-                .header(HEADER_ACCEPT, "application/json")
+                .header(HEADER_ACCEPT, MEDIA_TYPE_JSON)
                 .GET()
                 .build();
 
@@ -934,7 +944,7 @@ public class CheckOtherMetrics {
             boolean visible = resultCount > 0;
 
             return new MetricResult(queryUrl, httpCode, resultCount, visible,
-                    visible ? STATUS_AVAILABLE : "Not visible", null);
+                    visible ? STATUS_AVAILABLE : STATUS_NOT_VISIBLE, null);
 
         } catch (IOException e) {
             return MetricResult.error(queryUrl, null, e.getMessage());
@@ -1009,12 +1019,17 @@ public class CheckOtherMetrics {
         // GREEN: visible. YELLOW: legitimate negative result (not yet
         // visible, or the capability isn't reported for this Node).
         // RED: the check itself failed (bad HTTP status, network error).
-        String colour = result.visible() ? GREEN
-                : STATUS_ERROR.equals(result.status()) ? RED
-                : YELLOW;
+        String colour = statusColour(result);
         System.out.printf("  Metric %-3d %-45s %s%s%s%s%n",
                 metric, label, colour, result.status(), result.visible() && result.note() != null
                         ? " (via keyword search)" : "", NC);
+    }
+
+    private static String statusColour(MetricResult result) {
+        if (result.visible()) {
+            return GREEN;
+        }
+        return STATUS_ERROR.equals(result.status()) ? RED : YELLOW;
     }
 
     // ── Supporting types ──────────────────────────────────────────────────
